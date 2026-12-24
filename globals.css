@@ -1,0 +1,4 @@
+body { font-family: system-ui, sans-serif; background: #eef0ff; color: #17123d; margin: 0; }
+main { max-width: 420px; margin: auto; padding: 24px; }
+form { display: grid; gap: 10px; }
+input, select, textarea, button { font: inherit; padding: 10px; border: 2px solid #17123d; border-radius: 6px; }

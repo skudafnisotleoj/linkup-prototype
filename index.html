@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>LinkUp: grassroots creatives</title>
+<meta name="claude:search" content="A prototype community app for grassroots creatives. People browse creatives by role, post collaboration calls and share ideas. Bright poster style. The example entries are made up.">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,800&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#eef0ff;--card:#fff;--ink:#17123d;--hot:#c8246b;--sun:#ffd84a;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#120f2b;--card:#1f1a45;--ink:#f1efff;--hot:#ff79b0;--sun:#ffd84a;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#120f2b;--card:#1f1a45;--ink:#f1efff;--hot:#ff79b0;color-scheme:dark}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 'Bricolage Grotesque',system-ui,sans-serif}
+main{max-width:760px;margin:auto;padding:20px}
+h1{font-size:clamp(2.4rem,9vw,4.5rem);line-height:.95;margin:16px 0 8px}
+nav{display:flex;gap:8px;flex-wrap:wrap;margin:20px 0}
+button,input,select,textarea{font:inherit;color:var(--ink);background:var(--card);border:2px solid var(--ink);border-radius:6px;padding:8px 12px;max-width:100%}
+button{cursor:pointer;font-weight:800}
+button[aria-pressed="true"]{background:var(--sun);color:#17123d}
+form{display:grid;gap:8px;margin:12px 0 24px}
+article{background:var(--card);padding:14px 16px;margin:10px 0;border-left:8px solid var(--hot);overflow-wrap:anywhere}
+body.out #tabs,body.out #feed,body.out #view,body.out #dm,body.out #logout,body:not(.out) #auth,#auth [hidden]{display:none}
+article h3{margin:0}article p{margin:4px 0 8px}
+</style>
+</head>
+<body>
+<main>
+<h1>Find your people. Make the thing.</h1>
+<p>A free space for upcoming artists, producers, promoters, photographers, podcasters and more.</p>
+<form id="auth">
+<h2 id="atitle"></h2>
+<p>Preview only: don’t enter a real password. It isn’t checked or saved.</p>
+<input id="aname" maxlength="40" placeholder="Your name or artist name" aria-label="Your name or artist name" autocomplete="name">
+<select id="arole" aria-label="Your role"></select>
+<input id="aemail" type="email" required placeholder="Email" aria-label="Email" autocomplete="email">
+<input type="password" required minlength="8" placeholder="Password (8 or more characters)" aria-label="Password" autocomplete="off">
+<button id="ago"></button>
+<button type="button" id="aswap"></button>
+<p id="aerr" role="alert"></p>
+</form>
+<button id="logout">Log out</button>
+<nav id="tabs"></nav>
+<section id="feed"><form id="post"><input id="me" required maxlength="40" placeholder="Your name" aria-label="Your name"><textarea id="msg" required maxlength="500" placeholder="What are you working on?" aria-label="Your post"></textarea><button>Post</button></form><p id="status" role="status">Loading the feed…</p><div id="list"></div></section>
+<section id="dm" hidden><p><b>Test messages only.</b> They aren’t private: others with access to this app could read them.</p><form id="dmf"><input id="to" required maxlength="40" placeholder="Send to (their exact name)" aria-label="Send to"><textarea id="dmt" required maxlength="500" placeholder="Your message" aria-label="Your message"></textarea><button>Send message</button></form><p id="dms" role="status"></p><div id="inbox"></div></section>
+<section id="view"></section>
+</main>
+<script>
+const roles=['Artist','Producer','Engineer','Musician','Event planner','Promoter','Podcaster','Photographer','Videographer','Other'];
+const tabs={feed:'Feed',dm:'Messages',people:'Creatives',collabs:'Collabs',ideas:'Ideas'};
+let data={people:[{name:'Example: Maya',role:'Producer',text:'Makes garage and R&B beats. Looking for vocalists.'},{name:'Example: Theo',role:'Videographer',text:'Shoots music videos and live sets.'}],
+collabs:[{name:'Example: Need a photographer for a launch night',role:'Photographer',text:'Small venue, one evening. Unpaid, with full credit and shared content.'}],
+ideas:[{name:'Example: Monthly swap session',role:'Event planner',text:'Everyone brings one unfinished project and leaves with a collaborator.'}]};
+try{data=JSON.parse(localStorage.getItem('linkup'))||data}catch(e){}
+let tab='feed',filter='All';
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
+const opts=(list,sel)=>list.map(r=>`<option${r===sel?' selected':''}>${r}</option>`).join('');
+const copy={people:['Your name','What you make and who you want to work with','Add my profile'],collabs:['Project title','What you need, when, and whether it’s paid','Post collab'],ideas:['Idea title','Describe your idea','Share idea']};
+function draw(){
+$('tabs').innerHTML=Object.keys(tabs).map(k=>`<button data-t="${k}" aria-pressed="${k===tab}">${tabs[k]}</button>`).join('');
+$('feed').hidden=tab!=='feed';$('dm').hidden=tab!=='dm';$('view').hidden=tab==='feed'||tab==='dm';
+if(tab==='dm')inbox();
+if(tab==='feed'||tab==='dm')return;
+const [a,b,c]=copy[tab];
+const list=data[tab].filter(x=>filter==='All'||x.role===filter);
+$('view').innerHTML=`<form id="f"><input name="name" required placeholder="${a}" aria-label="${a}"><select name="role" aria-label="${tab==='collabs'?'Role needed':'Your role'}">${opts(roles)}</select><textarea name="text" required placeholder="${b}" aria-label="${b}"></textarea><button>${c}</button></form>
+<label>Show <select id="filter">${opts(['All',...roles],filter)}</select></label>`+
+(list.map(x=>`<article><h3>${esc(x.name)}</h3><p>${esc(x.role)}</p><p>${esc(x.text)}</p><button data-i="${data[tab].indexOf(x)}">${x.in?'Interest saved':'I’m interested'}</button></article>`).join('')||'<p>Nothing here for this role yet. Add the first one above.</p>');
+}
+function save(){try{localStorage.setItem('linkup',JSON.stringify(data))}catch(e){}}
+document.addEventListener('click',e=>{const d=e.target.dataset;if(d.t){tab=d.t;filter='All';draw()}else if(d.i){const x=data[tab][d.i];x.in=!x.in;save();draw()}});
+document.addEventListener('change',e=>{if(e.target.id==='filter'){filter=e.target.value;draw()}});
+document.addEventListener('submit',e=>{e.preventDefault();if(e.target.id==='auth')return enter();if(e.target.id==='post')return send();if(e.target.id==='dmf')return sendDm();data[tab].unshift(Object.fromEntries(new FormData(e.target)));filter='All';save();draw()});
+let db=null,posts=[],open=null,msgs=[];
+const low=s=>String(s).trim().toLowerCase();
+function inbox(){
+const me=low($('me').value);
+$('inbox').innerHTML=msgs.filter(m=>me&&(low(m.from)===me||low(m.to)===me)).map(m=>`<article><b>${esc(m.from)} to ${esc(m.to)}</b><p>${esc(m.text)}</p><small>${new Date(m.t).toLocaleString('en-GB')}</small></article>`).join('')||'<p>No messages yet. Send one above.</p>';
+}
+async function sendDm(){
+const from=$('me').value.trim(),to=$('to').value.trim(),text=$('dmt').value.trim();
+if(!db||!from||!to||!text){$('dms').textContent=db?'Log in and fill in both boxes.':'Messaging isn’t available in this view.';return}
+try{await db.doc('dms/'+Date.now()+'-'+Math.random().toString(36).slice(2,8)).set({from,to,text,t:Date.now()});$('dmt').value='';$('dms').textContent='Sent.'}
+catch(e){$('dms').textContent='That didn’t send. You may only have view access.'}
+}
+try{$('me').value=localStorage.getItem('linkup-me')||''}catch(e){}
+const say=t=>$('status').textContent=t;
+async function write(extra){
+const name=$('me').value.trim();
+if(!name){say('Add your name at the top first.');$('me').focus();return false}
+if(!db){say('The shared feed isn’t available in this view.');return false}
+try{localStorage.setItem('linkup-me',name)}catch(e){}
+try{await db.doc('posts/'+Date.now()+'-'+Math.random().toString(36).slice(2,8)).set({name,t:Date.now(),text:'',...extra});say('Posted.');return true}
+catch(e){say('That didn’t post. You may only have view access.');return false}
+}
+async function send(){const text=$('msg').value.trim();if(text&&await write({text}))$('msg').value=''}
+const card=p=>`<p><b>${esc(p.name)}</b> <small>${new Date(p.t).toLocaleString('en-GB')}</small></p><p>${esc(p.text)}</p>`;
+function feed(){
+const draft=$('reply')?.value||'';
+const by=(k,id)=>posts.filter(p=>p[k]===id);
+$('list').innerHTML=posts.filter(p=>!p.parent).map(p=>{
+const o=p.repostOf?posts.find(x=>x.id===p.repostOf):p;
+if(!o)return '';
+const replies=by('parent',o.id).reverse();
+return `<article>${p.repostOf?`<small>${esc(p.name)} reposted</small>`:''}${card(o)}<button data-c="${p.id}">Comment (${replies.length})</button> <button data-r="${o.id}">Repost (${by('repostOf',o.id).length})</button> <button data-s="${o.id}">Copy to share</button>${open===p.id?replies.map(card).join('')+`<p><input id="reply" data-o="${o.id}" maxlength="500" placeholder="Write a comment" aria-label="Write a comment"> <button data-send="1">Send</button></p>`:''}</article>`}).join('');
+if($('reply'))$('reply').value=draft;
+}
+document.addEventListener('click',async e=>{const d=e.target.dataset;
+if(d.c){open=open===d.c?null:d.c;if($('reply'))$('reply').value='';feed()}
+else if(d.r){await write({repostOf:d.r})}
+else if(d.s){const p=posts.find(x=>x.id===d.s);try{await navigator.clipboard.writeText(p.name+' on LinkUp: '+p.text);say('Copied. Paste it anywhere to share.')}catch(x){say('Copying isn’t available here.')}}
+else if(d.send){const i=$('reply'),text=i.value.trim();if(text&&await write({text,parent:i.dataset.o})){$('reply').value=''}}});
+draw();
+let joining=true,user=null,on=false;
+try{user=JSON.parse(localStorage.getItem('linkup-user'));on=!!localStorage.getItem('linkup-on')}catch(e){}
+function gate(){
+document.body.classList.toggle('out',!on);
+$('atitle').textContent=joining?'Create your account':'Log in';
+$('ago').textContent=joining?'Create account':'Log in';
+$('aswap').textContent=joining?'I already have an account':'Create a new account';
+$('aname').hidden=$('arole').hidden=!joining;$('aname').required=joining;
+$('aerr').textContent='';
+if(on&&user)$('me').value=user.name;
+}
+function stay(v){on=v;try{v?localStorage.setItem('linkup-on','1'):localStorage.removeItem('linkup-on')}catch(e){}$('auth').reset();gate()}
+function enter(){
+const email=$('aemail').value.trim().toLowerCase();
+if(joining){
+const name=$('aname').value.trim();
+if(!name){$('aerr').textContent='Add your name.';return}
+user={name,email,role:$('arole').value};
+try{localStorage.setItem('linkup-user',JSON.stringify(user))}catch(e){}
+data.people.unshift({name,role:user.role,text:'New on LinkUp.'});save();
+}else if(!user||user.email!==email){$('aerr').textContent='No account with that email on this device. Create a new one.';return}
+tab='feed';stay(true);draw();
+}
+$('arole').innerHTML=opts(roles);
+$('aswap').onclick=()=>{joining=!joining;gate()};
+$('logout').onclick=()=>{joining=false;stay(false)};
+joining=!user;gate();
+(async()=>{
+try{db=await window.claude?.use('db')}catch(e){}
+if(!db)return say('The shared feed isn’t available in this view.');
+db.collection('dms').orderBy('t','desc').limit(500).onSnapshot(s=>{msgs=s.docs.map(d=>d.data());inbox()},()=>{$('dms').textContent='Messages couldn’t load.'});
+db.collection('posts').orderBy('t','desc').limit(500).onSnapshot(s=>{posts=s.docs.map(d=>({...d.data(),id:d.id}));say(posts.length?'':'No posts yet. Write the first one.');feed()},()=>say('The feed couldn’t load.'));
+})();
+</script>
+</body>
+</html>
