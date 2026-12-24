@@ -13,7 +13,16 @@
 html{scroll-padding-top:env(safe-area-inset-top,0px)}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 'Bricolage Grotesque',system-ui,sans-serif}
-main{max-width:760px;margin:auto;padding:20px}
+.shell{max-width:1120px;margin:auto;padding:20px;display:grid;grid-template-columns:220px minmax(0,760px);justify-content:center;gap:24px}
+main{max-width:760px;width:100%;min-width:0;margin:0;padding:0}
+#menu{position:sticky;top:20px;align-self:start;background:var(--card);border:2px solid var(--ink);border-radius:8px;padding:14px}
+#menu h2{font-size:1.1rem;margin:0 0 8px}
+#menu nav{display:grid;gap:4px;margin:0}
+#menu button{width:100%;text-align:left;border:0;background:transparent}
+#menu button[aria-pressed="true"]{background:var(--sun);color:#17123d}
+body.out .shell{grid-template-columns:minmax(0,760px)}
+body.out #menu{display:none}
+@media(max-width:720px){.shell{grid-template-columns:minmax(0,1fr);padding:12px;gap:10px}#menu{position:static}#menu nav{grid-template-columns:repeat(2,minmax(0,1fr))}}
 h1{font-size:clamp(2.4rem,9vw,4.5rem);line-height:.95;margin:16px 0 8px}
 nav{display:flex;gap:8px;flex-wrap:wrap;margin:20px 0}
 button,input,select,textarea{font:inherit;color:var(--ink);background:var(--card);border:2px solid var(--ink);border-radius:6px;padding:8px 12px;max-width:100%}
@@ -26,6 +35,8 @@ article h3{margin:0}article p{margin:4px 0 8px}
 </style>
 </head>
 <body>
+<div class="shell">
+<aside id="menu" aria-label="Account menu"></aside>
 <main>
 <h1>Find your people. Make the thing.</h1>
 <p>A free space for upcoming artists, producers, promoters, photographers, podcasters and more.</p>
@@ -46,21 +57,47 @@ article h3{margin:0}article p{margin:4px 0 8px}
 <section id="dm" hidden><p><b>Test messages only.</b> They aren’t private: others with access to this app could read them.</p><form id="dmf"><input id="to" required maxlength="40" placeholder="Send to (their exact name)" aria-label="Send to"><textarea id="dmt" required maxlength="500" placeholder="Your message" aria-label="Your message"></textarea><button>Send message</button></form><p id="dms" role="status"></p><div id="inbox"></div></section>
 <section id="view"></section>
 </main>
+</div>
 <script>
-const roles=['Artist','Producer','Engineer','Musician','Event planner','Promoter','Podcaster','Photographer','Videographer','Other'];
+const roles=[
+  'Artist','Producer','Engineer','Musician','Event planner','Promoter','Podcaster','Photographer','Videographer',
+  'Art director','Art therapist','Arts administrator','Arts educator','Arts journalist','Arts producer','Calligrapher','Ceramic artist','Craft maker','Curator','Digital artist','Fashion designer','Fine artist','Glass artist','Graphic designer','Illustrator','Installation artist','Jewellery designer','Mural artist','Painter','Printmaker','Sculptor','Textile artist',
+  'Animator','Camera operator','Cinematographer','Colourist','Director','Drone operator','Event photographer','Fashion photographer','Film editor','Film producer','Film writer','Lighting technician','Music photographer','Photo editor','Photojournalist','Portrait photographer','Production designer','Script supervisor','Set designer','Sound designer','Special effects artist','Storyboard artist','Video editor','Voice actor',
+  'Actor','Choreographer','Circus artist','Comedian','Dancer','Drag performer','Magician','Model','Musical theatre performer','Puppeteer','Stage manager','Theatre director','Theatre producer','Theatre technician','Voice-over artist',
+  'Bassist','Beatmaker','Cellist','Choir singer','Composer','DJ','Drummer','Flautist','Guitarist','Keyboardist','Lyricist','Music arranger','Music journalist','Music manager','Music producer','Music teacher','Pianist','Rapper','Recording engineer','Saxophonist','Session musician','Singer','Singer-songwriter','Songwriter','Sound engineer','Tour manager','Trumpeter','Violinist','Vocalist',
+  'Blogger','Book editor','Copywriter','Editor','Journalist','Novelist','Poet','Proofreader','Publisher','Screenwriter','Technical writer','Translator',
+  'Baker','Costume designer','Fashion stylist','Florist','Hair stylist','Interior designer','Set decorator',
+  'Content creator','Game designer','Game developer','Motion designer','Podcast host','Podcast producer','Social media creator','Streamer','UX/UI designer','Web designer','Web developer',
+  'Community organiser','Event producer','Festival organiser','Publicist','Talent agent','Other'
+];
 const tabs={feed:'Feed',dm:'Messages',people:'Creatives',collabs:'Collabs',ideas:'Ideas'};
+const menuItems=[['feed','Feed'],['profile','My profile'],['inbox','Inbox'],['settings','Settings'],['verification','Verification'],['deals','Deals'],['followers','Followers']];
 let data={people:[{name:'Example: Maya',role:'Producer',text:'Makes garage and R&B beats. Looking for vocalists.'},{name:'Example: Theo',role:'Videographer',text:'Shoots music videos and live sets.'}],
 collabs:[{name:'Example: Need a photographer for a launch night',role:'Photographer',text:'Small venue, one evening. Unpaid, with full credit and shared content.'}],
 ideas:[{name:'Example: Monthly swap session',role:'Event planner',text:'Everyone brings one unfinished project and leaves with a collaborator.'}]};
 try{data=JSON.parse(localStorage.getItem('linkup'))||data}catch(e){}
-let tab='feed',filter='All';
+let tab='feed',filter='All',menuPage=null;
 const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
 const opts=(list,sel)=>list.map(r=>`<option${r===sel?' selected':''}>${r}</option>`).join('');
 const copy={people:['Your name','What you make and who you want to work with','Add my profile'],collabs:['Project title','What you need, when, and whether it’s paid','Post collab'],ideas:['Idea title','Describe your idea','Share idea']};
 function draw(){
 $('tabs').innerHTML=Object.keys(tabs).map(k=>`<button data-t="${k}" aria-pressed="${k===tab}">${tabs[k]}</button>`).join('');
-$('feed').hidden=tab!=='feed';$('dm').hidden=tab!=='dm';$('view').hidden=tab==='feed'||tab==='dm';
+const activeMenu=menuPage||(tab==='dm'?'inbox':tab==='feed'?'feed':'');
+$('menu').innerHTML=`<h2>Menu</h2><nav aria-label="Account navigation">${menuItems.map(([key,label])=>`<button data-menu="${key}" aria-pressed="${key===activeMenu}">${label}</button>`).join('')}</nav>`;
+$('tabs').hidden=!!menuPage;
+$('feed').hidden=!!menuPage||tab!=='feed';$('dm').hidden=!!menuPage||tab!=='dm';$('view').hidden=!menuPage&&(tab==='feed'||tab==='dm');
+if(menuPage){
+const pages={
+profile:`<h2>My profile</h2><article><h3>${esc(user?.name||'Your profile')}</h3><p>${esc(user?.role||'Creative')}</p><p>This preview profile is saved only in this browser.</p></article>`,
+settings:'<h2>Settings</h2><p>Settings will be available in a future version.</p>',
+verification:'<h2>Verification</h2><p>Verification will be available in a future version.</p>',
+deals:'<h2>Deals</h2><p>Creative deals will be available in a future version.</p>',
+followers:'<h2>Followers</h2><p>Followers will be available in a future version.</p>'
+};
+$('view').innerHTML=pages[menuPage]||'<p>This section is not available yet.</p>';
+return;
+}
 if(tab==='dm')inbox();
 if(tab==='feed'||tab==='dm')return;
 const [a,b,c]=copy[tab];
@@ -70,7 +107,7 @@ $('view').innerHTML=`<form id="f"><input name="name" required placeholder="${a}"
 (list.map(x=>`<article><h3>${esc(x.name)}</h3><p>${esc(x.role)}</p><p>${esc(x.text)}</p><button data-i="${data[tab].indexOf(x)}">${x.in?'Interest saved':'I’m interested'}</button></article>`).join('')||'<p>Nothing here for this role yet. Add the first one above.</p>');
 }
 function save(){try{localStorage.setItem('linkup',JSON.stringify(data))}catch(e){}}
-document.addEventListener('click',e=>{const d=e.target.dataset;if(d.t){tab=d.t;filter='All';draw()}else if(d.i){const x=data[tab][d.i];x.in=!x.in;save();draw()}});
+document.addEventListener('click',e=>{const d=e.target.dataset;if(d.menu){if(d.menu==='feed'){menuPage=null;tab='feed'}else if(d.menu==='inbox'){menuPage=null;tab='dm'}else menuPage=d.menu;draw();return}if(d.t){menuPage=null;tab=d.t;filter='All';draw()}else if(d.i){const x=data[tab][d.i];x.in=!x.in;save();draw()}});
 document.addEventListener('change',e=>{if(e.target.id==='filter'){filter=e.target.value;draw()}});
 document.addEventListener('submit',e=>{e.preventDefault();if(e.target.id==='auth')return enter();if(e.target.id==='post')return send();if(e.target.id==='dmf')return sendDm();data[tab].unshift(Object.fromEntries(new FormData(e.target)));filter='All';save();draw()});
 let db=null,posts=[],open=null,msgs=[];
@@ -134,7 +171,7 @@ user={name,email,role:$('arole').value};
 try{localStorage.setItem('linkup-user',JSON.stringify(user))}catch(e){}
 data.people.unshift({name,role:user.role,text:'New on LinkUp.'});save();
 }else if(!user||user.email!==email){$('aerr').textContent='No account with that email on this device. Create a new one.';return}
-tab='feed';stay(true);draw();
+menuPage=null;tab='feed';stay(true);draw();
 }
 $('arole').innerHTML=opts(roles);
 $('aswap').onclick=()=>{joining=!joining;gate()};
